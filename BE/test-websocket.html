@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test WebSocket Chat</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7/bundles/stomp.umd.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            max-width: 900px;
+            width: 100%;
+            padding: 30px;
+        }
+
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #667eea;
+            padding-bottom: 15px;
+            margin-bottom: 25px;
+            font-size: 28px;
+        }
+
+        .config-section {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 25px;
+        }
+
+        .config-section h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+
+        .input-group {
+            margin-bottom: 15px;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #555;
+            font-weight: 500;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            flex: 1;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        #connectBtn {
+            background: #667eea;
+            color: white;
+        }
+
+        #connectBtn:hover {
+            background: #5568d3;
+        }
+
+        #disconnectBtn {
+            background: #f44336;
+            color: white;
+        }
+
+        #disconnectBtn:hover {
+            background: #d32f2f;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status {
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 6px;
+            font-weight: 600;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 2px solid #c3e6cb;
+        }
+
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 2px solid #f5c6cb;
+        }
+
+        .status.connecting {
+            background: #fff3cd;
+            color: #856404;
+            border: 2px solid #ffeaa7;
+        }
+
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 15px 0;
+            border-left: 4px solid #f44336;
+        }
+
+        .message-section {
+            margin-top: 25px;
+        }
+
+        .message-section h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+
+        .message-input {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .message-input input {
+            flex: 1;
+            min-width: 200px;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .message-input input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        #sendBtn {
+            background: #4CAF50;
+            color: white;
+            padding: 12px 30px;
+            flex: 0 0 auto;
+        }
+
+        #sendBtn:hover {
+            background: #45a049;
+        }
+
+        #messages {
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 20px;
+            max-height: 500px;
+            overflow-y: auto;
+            background: #fafafa;
+        }
+
+        .message {
+            margin: 15px 0;
+            padding: 15px;
+            background: white;
+            border-left: 4px solid #667eea;
+            border-radius: 6px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .message.sent {
+            border-left-color: #2196F3;
+            background: #e3f2fd;
+        }
+
+        .message.received {
+            border-left-color: #4CAF50;
+        }
+
+        .message-header {
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .message-content {
+            color: #555;
+            margin: 8px 0;
+            line-height: 1.6;
+            word-wrap: break-word;
+        }
+
+        .message-time {
+            font-size: 0.85em;
+            color: #999;
+            margin-top: 8px;
+        }
+
+        .message-user {
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: #999;
+            padding: 40px;
+            font-style: italic;
+        }
+
+        .info-box {
+            background: #e3f2fd;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            color: #1976d2;
+        }
+
+        .info-box strong {
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 20px;
+            }
+
+            .message-input {
+                flex-direction: column;
+            }
+
+            #sendBtn {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧪 Test WebSocket Chat</h1>
+        
+        <div class="info-box">
+            <strong>📋 Hướng dẫn nhanh:</strong>
+            1. Đăng nhập để lấy JWT Token và User ID<br>
+            2. Nhập Token và User ID vào form bên dưới<br>
+            3. Click "Kết nối WebSocket"<br>
+            4. Subscribe sẽ tự động, sau đó bạn có thể gửi/nhận tin nhắn
+        </div>
+
+        <div class="config-section">
+            <h3>⚙️ Cấu hình kết nối</h3>
+            
+            <div class="input-group">
+                <label for="tokenInput">JWT Token:</label>
+                <input type="text" id="tokenInput" placeholder="Nhập JWT token từ đăng nhập">
+            </div>
+            
+            <div class="input-group">
+                <label for="userIdInput">User ID của bạn:</label>
+                <input type="text" id="userIdInput" placeholder="Nhập User ID của bạn">
+            </div>
+
+            <div class="button-group">
+                <button id="connectBtn" onclick="connect()">🔌 Kết nối WebSocket</button>
+                <button id="disconnectBtn" onclick="disconnect()" style="display:none;">🔌 Ngắt kết nối</button>
+            </div>
+        </div>
+
+        <div id="status" class="status disconnected">Chưa kết nối</div>
+        
+        <div id="errorContainer"></div>
+
+        <div class="message-section">
+            <h3>💬 Gửi tin nhắn</h3>
+            <div class="message-input">
+                <input type="text" id="receiverId" placeholder="Receiver ID (ID người nhận)">
+                <input type="text" id="messageInput" placeholder="Nhập tin nhắn...">
+                <button id="sendBtn" onclick="sendMessage()" disabled>📤 Gửi</button>
+            </div>
+            
+            <h3 style="margin-top: 25px;">📨 Tin nhắn đã nhận</h3>
+            <div id="messages">
+                <div class="empty-state">Chưa có tin nhắn nào. Hãy kết nối và đợi tin nhắn từ người khác.</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let stompClient = null;
+        let subscription = null;
+        const WS_URL = 'http://localhost:8080/ws';
+
+        function updateStatus(status, message) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.className = 'status ' + status;
+            statusDiv.textContent = message;
+        }
+
+        function showError(message) {
+            const errorContainer = document.getElementById('errorContainer');
+            errorContainer.innerHTML = '<div class="error">❌ ' + escapeHtml(message) + '</div>';
+            setTimeout(() => {
+                errorContainer.innerHTML = '';
+            }, 5000);
+        }
+
+        function connect() {
+            const token = document.getElementById('tokenInput').value.trim();
+            const userId = document.getElementById('userIdInput').value.trim();
+
+            if (!token) {
+                showError('Vui lòng nhập JWT Token');
+                return;
+            }
+
+            if (!userId) {
+                showError('Vui lòng nhập User ID');
+                return;
+            }
+
+            updateStatus('connecting', '🔄 Đang kết nối...');
+
+            try {
+                // Sử dụng SockJS để kết nối
+                const socket = new SockJS(WS_URL);
+                
+                // Tạo STOMP client
+                stompClient = new StompJs.Client({
+                    webSocketFactory: () => socket,
+                    connectHeaders: {
+                        Authorization: `Bearer ${token}`
+                    },
+                    debug: (str) => {
+                        console.log('STOMP:', str);
+                    },
+                    reconnectDelay: 5000,
+                    heartbeatIncoming: 4000,
+                    heartbeatOutgoing: 4000,
+                });
+
+                // Xử lý khi kết nối thành công
+                stompClient.onConnect = (frame) => {
+                    console.log('Connected: ' + frame);
+                    updateStatus('connected', '✅ Đã kết nối WebSocket thành công!');
+                    document.getElementById('connectBtn').style.display = 'none';
+                    document.getElementById('disconnectBtn').style.display = 'inline-block';
+                    document.getElementById('sendBtn').disabled = false;
+
+                    // Subscribe để nhận tin nhắn
+                    const destination = `/user/${userId}/queue/messages`;
+                    console.log('Subscribing to:', destination);
+                    
+                    subscription = stompClient.subscribe(destination, (message) => {
+                        try {
+                            const receivedMessage = JSON.parse(message.body);
+                            console.log('Received message:', receivedMessage);
+                            displayMessage(receivedMessage, 'received');
+                        } catch (e) {
+                            console.error('Error parsing message:', e);
+                            showError('Lỗi parse tin nhắn: ' + e.message);
+                        }
+                    });
+
+                    console.log('Subscribed successfully to:', destination);
+                };
+
+                // Xử lý lỗi STOMP
+                stompClient.onStompError = (frame) => {
+                    console.error('STOMP Error:', frame);
+                    const errorMsg = frame.headers['message'] || 'Lỗi không xác định';
+                    const errorBody = frame.body || '';
+                    showError('Lỗi STOMP: ' + errorMsg + (errorBody ? ' - ' + errorBody : ''));
+                    updateStatus('disconnected', '❌ Lỗi kết nối');
+                };
+
+                // Xử lý khi WebSocket đóng
+                stompClient.onWebSocketClose = (event) => {
+                    console.log('WebSocket closed:', event);
+                    updateStatus('disconnected', '❌ Đã ngắt kết nối');
+                    document.getElementById('connectBtn').style.display = 'inline-block';
+                    document.getElementById('disconnectBtn').style.display = 'none';
+                    document.getElementById('sendBtn').disabled = true;
+                };
+
+                // Kích hoạt kết nối
+                stompClient.activate();
+            } catch (error) {
+                console.error('Connection error:', error);
+                showError('Lỗi kết nối: ' + error.message);
+                updateStatus('disconnected', '❌ Lỗi kết nối');
+            }
+        }
+
+        function disconnect() {
+            if (subscription) {
+                subscription.unsubscribe();
+                subscription = null;
+            }
+            if (stompClient) {
+                stompClient.deactivate();
+                stompClient = null;
+            }
+            updateStatus('disconnected', 'Đã ngắt kết nối');
+            document.getElementById('connectBtn').style.display = 'inline-block';
+            document.getElementById('disconnectBtn').style.display = 'none';
+            document.getElementById('sendBtn').disabled = true;
+        }
+
+        function sendMessage() {
+            const receiverId = document.getElementById('receiverId').value.trim();
+            const content = document.getElementById('messageInput').value.trim();
+            const token = document.getElementById('tokenInput').value.trim();
+
+            if (!receiverId || !content) {
+                showError('Vui lòng nhập Receiver ID và nội dung tin nhắn');
+                return;
+            }
+
+            if (!stompClient || !stompClient.connected) {
+                showError('Chưa kết nối WebSocket. Vui lòng kết nối trước.');
+                return;
+            }
+
+            const message = {
+                receiverId: receiverId,
+                content: content
+            };
+
+            try {
+                stompClient.publish({
+                    destination: '/app/chat.send',
+                    body: JSON.stringify(message),
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                });
+
+                console.log('Sent message:', message);
+                
+                // Hiển thị tin nhắn đã gửi (tạm thời, chờ response từ server)
+                // Trong thực tế, bạn sẽ nhận được response qua WebSocket
+                document.getElementById('messageInput').value = '';
+            } catch (error) {
+                console.error('Send error:', error);
+                showError('Lỗi gửi tin nhắn: ' + error.message);
+            }
+        }
+
+        function displayMessage(message, type) {
+            const messagesDiv = document.getElementById('messages');
+            
+            // Xóa empty state nếu có
+            const emptyState = messagesDiv.querySelector('.empty-state');
+            if (emptyState) {
+                emptyState.remove();
+            }
+            
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message ' + type;
+            
+            const senderName = message.sender?.name || 'Unknown';
+            const receiverName = message.receiver?.name || 'Unknown';
+            const content = message.content || '';
+            const createdAt = message.createdAt ? new Date(message.createdAt).toLocaleString('vi-VN') : 'Unknown time';
+            
+            const displayText = type === 'received' 
+                ? `📥 Nhận từ <span class="message-user">${escapeHtml(senderName)}</span>` 
+                : `📤 Gửi đến <span class="message-user">${escapeHtml(receiverName)}</span>`;
+            
+            messageDiv.innerHTML = `
+                <div class="message-header">${displayText}</div>
+                <div class="message-content">${escapeHtml(content)}</div>
+                <div class="message-time">⏰ ${createdAt}</div>
+            `;
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Cho phép gửi bằng Enter
+        document.getElementById('messageInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // Cho phép Enter trong receiverId input
+        document.getElementById('receiverId').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                document.getElementById('messageInput').focus();
+            }
+        });
+    </script>
+</body>
+</html>
+
+
